@@ -1,5 +1,5 @@
 /**
- * Motor do Sistema de Estoque — port das regras do main.py (Python).
+ * Motor do Sistema de Estoque, port das regras do main.py (Python).
  * Puro, sem DOM e sem Firestore, para facilitar testes.
  *
  * Regras herdadas da versão acadêmica:
