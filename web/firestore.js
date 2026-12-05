@@ -13,7 +13,7 @@
  *     quantidade: int > 0, motivo: string, criadoEm: Timestamp
  *
  * Segurança: regras do Firestore (firestore.rules) restringem tudo a
- * request.auth.uid == uid — cada visitante anônimo da demo vê só o
+ * request.auth.uid == uid, cada visitante anônimo da demo vê só o
  * próprio estoque.
  */
 
