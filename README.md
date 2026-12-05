@@ -141,7 +141,7 @@ Manual via GitHub Actions (`.github/workflows/deploy-firebase.yml`), com autenti
 
 **https://oenzoa-estoque.web.app**
 
-Abertura direta, sem login. Cada navegador recebe um estoque de demonstração isolado. O acesso é anônimo: o estoque fica vinculado à sessão do navegador, então limpar os dados do navegador ou trocar de dispositivo cria um estoque novo e o anterior pode ficar inacessível — a demo não serve para dados reais.
+Abertura direta, sem login. Cada navegador recebe um estoque de demonstração isolado. O acesso é anônimo: o estoque fica vinculado à sessão do navegador, então limpar os dados do navegador ou trocar de dispositivo cria um estoque novo e o anterior pode ficar inacessível, então a demo não serve para dados reais.
 
 ## Autor
 
