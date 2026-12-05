@@ -1,5 +1,5 @@
 // Testes das regras do Firestore (firestore.rules) contra o emulador local
-// descartável — projeto "demo-*", nenhum acesso ao projeto de produção.
+// descartável, projeto "demo-*", nenhum acesso ao projeto de produção.
 // Roda via: firebase emulators:exec --only firestore --project demo-oenzoa-estoque 'node tests/firestore.rules.test.mjs'
 import { readFileSync } from 'node:fs';
 import {

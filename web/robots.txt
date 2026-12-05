@@ -1,4 +1,4 @@
-# Demo pública de portfólio — indexação permitida.
+# Demo pública de portfólio, indexação permitida.
 # Nota: robots.txt não é controle de acesso; a proteção real dos dados
 # está nas regras do Firestore (firestore.rules).
 User-agent: *
