@@ -17,7 +17,7 @@ test('adaptador usa runTransaction e recalcula no retry, sem writeBatch/saldo do
     export const doc = (...args) => ({ id: args.length === 1 ? 'movement-id' : args.at(-1) });
     export const serverTimestamp = () => 'SERVER_TIME';
     export const addDoc = () => {}, setDoc = () => {}, deleteDoc = () => {};
-    export const getDocs = () => {}, onSnapshot = () => {}, query = () => {}, orderBy = () => {};
+    export const getDocs = () => {}, getDoc = () => {}, updateDoc = () => {}, onSnapshot = () => {}, query = () => {}, orderBy = () => {};
     export const writeBatch = () => { throw new Error('writeBatch não protege leitura concorrente'); };
     export async function runTransaction(db, callback) {
       const writes = [];
@@ -35,7 +35,7 @@ test('adaptador usa runTransaction e recalcula no retry, sem writeBatch/saldo do
     .replace(/'https:\/\/www.gstatic.com\/firebasejs\/[^']+firebase-app.js'/,
       JSON.stringify(asModule('export const initializeApp = () => ({});')))
     .replace(/'https:\/\/www.gstatic.com\/firebasejs\/[^']+firebase-auth.js'/,
-      JSON.stringify(asModule('export const getAuth = () => ({}); export const signInAnonymously = () => {};')))
+      JSON.stringify(asModule('export const getAuth = () => ({}); export const signInAnonymously = () => {}; export const signInWithEmailAndPassword = () => {}, signOut = () => {}, updatePassword = () => {}, reauthenticateWithCredential = () => {}, sendPasswordResetEmail = () => {}, onAuthStateChanged = () => {}; export const EmailAuthProvider = {};')))
     .replace(/'https:\/\/www.gstatic.com\/firebasejs\/[^']+firebase-firestore.js'/, JSON.stringify(sdk))
     .replace("'./movement-transaction.js'", JSON.stringify(helper));
   const { registrarMovimentacao } = await import(asModule(code));

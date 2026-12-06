@@ -213,3 +213,11 @@ test('CSV escapa ponto e vírgula, aspas e quebra de linha nos campos', () => {
 test('CSV de lista vazia é só o cabeçalho', () => {
   assert.equal(gerarCsvProdutos([]), 'produto;categoria;quantidade;estoque_minimo;preco_unitario;valor_total;situacao\n');
 });
+
+import { senhaNovaValida } from '../web/model.js';
+test('senhaNovaValida: regras de troca obrigatória', () => {
+  assert.equal(senhaNovaValida('curta1', 'x'), 'A nova senha precisa ter 12 caracteres ou mais.');
+  assert.equal(senhaNovaValida('somenteletrasaqui', 'x'), 'Use letras e números.');
+  assert.equal(senhaNovaValida('Temporaria1234', 'Temporaria1234'), 'A nova senha precisa ser diferente da temporária.');
+  assert.equal(senhaNovaValida('NovaSenhaForte2026', 'Temporaria1234'), null);
+});

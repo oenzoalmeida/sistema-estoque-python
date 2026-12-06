@@ -19,11 +19,13 @@
 
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
-  getAuth, signInAnonymously,
+  getAuth, signInAnonymously, signInWithEmailAndPassword, signOut,
+  updatePassword, reauthenticateWithCredential, EmailAuthProvider,
+  sendPasswordResetEmail, onAuthStateChanged,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
   getFirestore, collection, doc, addDoc, setDoc, deleteDoc,
-  getDocs, onSnapshot, query, orderBy, serverTimestamp, runTransaction,
+  getDocs, getDoc, updateDoc, onSnapshot, query, orderBy, serverTimestamp, runTransaction,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
 import { movimentarEmTransacao } from './movement-transaction.js';
@@ -96,4 +98,43 @@ export async function registrarMovimentacao(uid, produto, tipo, quantidade, moti
 /** Exclui o produto. O histórico permanece (produtoNome denormalizado). */
 export async function excluirProduto(uid, id) {
   return deleteDoc(doc(db, 'users', uid, 'products', id));
+}
+
+// ---------- ambiente do proprietário (e-mail e senha) ----------
+
+/** Espera o SDK restaurar a sessão e devolve o usuário atual (ou null). */
+export function usuarioAtual() {
+  return new Promise((resolve) => {
+    const cancelar = onAuthStateChanged(auth, (u) => { cancelar(); resolve(u); });
+  });
+}
+
+/** Login do proprietário. Nunca cria conta: só entra em conta existente. */
+export async function entrarProprietario(email, senha) {
+  const cred = await signInWithEmailAndPassword(auth, email, senha);
+  return cred.user;
+}
+
+export async function sairProprietario() {
+  await signOut(auth);
+}
+
+/** Lê owners/{uid}. Devolve null se a conta não é de proprietário. */
+export async function lerPerfilProprietario(uid) {
+  const snap = await getDoc(doc(db, 'owners', uid));
+  return snap.exists() ? snap.data() : null;
+}
+
+/** Troca a senha (exige a senha atual) e libera o acesso aos dados. */
+export async function trocarSenhaProprietario(senhaAtual, novaSenha) {
+  const user = auth.currentUser;
+  if (!user?.email) throw new Error('Sessão inválida.');
+  await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, senhaAtual));
+  await updatePassword(user, novaSenha);
+  await updateDoc(doc(db, 'owners', user.uid), { mustChange: false, trocadaEm: serverTimestamp() });
+}
+
+/** Recuperação: Firebase envia o e-mail; resposta neutra, sem revelar se a conta existe. */
+export async function recuperarSenha(email) {
+  try { await sendPasswordResetEmail(auth, email); } catch (e) { console.warn(e.code); }
 }

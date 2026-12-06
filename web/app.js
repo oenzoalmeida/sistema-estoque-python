@@ -1,11 +1,13 @@
 import {
+  usuarioAtual, entrarProprietario, sairProprietario, lerPerfilProprietario,
+  trocarSenhaProprietario, recuperarSenha,
   iniciarAutenticacao, ouvirDados, criarProduto, atualizarProduto,
   registrarMovimentacao, excluirProduto,
 } from './firestore.js';
 import {
   situacaoDo, SITUACAO_ROTULO, validarProduto, gerarCsvProdutos,
   descreverMovimentacao, filtrar, categoriasDe, dashboard, formatarMoeda,
-  QuantidadeInvalidaError, EstoqueInsuficienteError, ValidacaoError,
+  senhaNovaValida, QuantidadeInvalidaError, EstoqueInsuficienteError, ValidacaoError,
 } from './model.js';
 
 const $ = (id) => document.getElementById(id);
@@ -139,9 +141,70 @@ function render() {
 
 // ---------- dados ----------
 
+const MODO_PROPRIETARIO = document.body.dataset.modo === 'proprietario';
+
+async function iniciarProprietario() {
+  const dlgLogin = $('modal-login');
+  const dlgTroca = $('modal-troca');
+  const erro = (id, msg) => { $(id).textContent = msg; $(id).hidden = !msg; };
+  $('btn-sair').addEventListener('click', async () => { await sairProprietario(); location.reload(); });
+
+  const liberar = async (user) => {
+    const perfil = await lerPerfilProprietario(user.uid);
+    if (!perfil) { await sairProprietario(); erro('login-erro', 'Esta conta não tem acesso ao ambiente do proprietário.'); dlgLogin.showModal(); return; }
+    if (perfil.mustChange) { dlgTroca.showModal(); return; }
+    await iniciarPainel(user.uid);
+  };
+
+  $('form-login').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const user = await entrarProprietario($('login-email').value.trim(), $('login-senha').value);
+      dlgLogin.close();
+      await liberar(user);
+    } catch { erro('login-erro', 'E-mail ou senha incorretos.'); }
+  });
+  $('btn-esqueci').addEventListener('click', async () => {
+    await recuperarSenha($('login-email').value.trim());
+    erro('login-erro', 'Se o e-mail existir, enviamos o link de recuperação.');
+  });
+  $('form-troca').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const atual = $('troca-atual').value; const nova = $('troca-nova').value;
+    const msg = senhaNovaValida(nova, atual);
+    if (msg) { erro('troca-erro', msg); return; }
+    try {
+      await trocarSenhaProprietario(atual, nova);
+      dlgTroca.close();
+      await iniciarPainel((await usuarioAtual()).uid);
+    } catch { erro('troca-erro', 'Não foi possível trocar a senha. Confira a senha atual.'); }
+  });
+  dlgLogin.addEventListener('cancel', (e) => e.preventDefault());
+  dlgTroca.addEventListener('cancel', (e) => e.preventDefault());
+
+  el.loading.hidden = true;
+  const user = await usuarioAtual();
+  if (user && !user.isAnonymous) await liberar(user); else dlgLogin.showModal();
+}
+
 async function iniciar() {
+  if (MODO_PROPRIETARIO) return iniciarProprietario();
   try {
     estado.uid = await iniciarAutenticacao();
+    await iniciarPainelDados();
+  } catch (e) {
+    el.loading.textContent = 'Não foi possível conectar. Verifique sua conexão e recarregue.';
+    console.error(e);
+  }
+}
+
+async function iniciarPainel(uid) {
+  estado.uid = uid;
+  await iniciarPainelDados();
+}
+
+async function iniciarPainelDados() {
+  {
     ouvirDados(estado.uid, {
       aoReceberProdutos(produtos) {
         estado.produtos = produtos;
@@ -158,9 +221,6 @@ async function iniciar() {
     });
     el.loading.hidden = true;
     el.app.hidden = false;
-  } catch (e) {
-    el.loading.textContent = 'Não foi possível conectar. Verifique sua conexão e recarregue.';
-    console.error(e);
   }
 }
 
