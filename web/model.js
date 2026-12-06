@@ -151,3 +151,12 @@ export function gerarCsvProdutos(produtos) {
 export function formatarMoeda(valor) {
   return valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
+
+/** Valida a nova senha: 12+ caracteres, letra e número, diferente da atual. */
+export function senhaNovaValida(nova, atual) {
+  if (typeof nova !== 'string' || nova.length < 12) return 'A nova senha precisa ter 12 caracteres ou mais.';
+  if (!/[A-Za-z]/.test(nova) || !/\d/.test(nova)) return 'Use letras e números.';
+  if (nova === atual) return 'A nova senha precisa ser diferente da temporária.';
+  return null;
+}
+

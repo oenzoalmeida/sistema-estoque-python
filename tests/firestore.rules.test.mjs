@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import {
   initializeTestEnvironment, assertSucceeds, assertFails,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, deleteDoc, updateDoc } from 'firebase/firestore';
 
 const rules = readFileSync('firestore.rules', 'utf8');
 const testEnv = await initializeTestEnvironment({
@@ -33,5 +33,32 @@ await assertSucceeds(setDoc(doc(alice, 'users/alice/movements/m1'), { produtoId:
 await assertFails(setDoc(doc(alice, 'users/alice/movements/m1'), { produtoId: 'p1', produtoNome: 'Mouse', tipo: 'saida', quantidade: 1 }));
 await assertFails(deleteDoc(doc(alice, 'users/alice/movements/m1')));
 
+// ---- ambiente do proprietário (provedor 'password') ----
+const pw = { firebase: { sign_in_provider: 'password' } };
+const dono = testEnv.authenticatedContext('dono', pw).firestore();
+const intruso = testEnv.authenticatedContext('intruso', pw).firestore();
+await testEnv.withSecurityRulesDisabled(async (ctx) => {
+  await setDoc(doc(ctx.firestore(), 'owners/dono'), { mustChange: true });
+});
+// enquanto a senha temporária não foi trocada, dados ficam bloqueados
+await assertFails(setDoc(doc(dono, 'users/dono/products/p1'), produtoValido));
+await assertFails(getDoc(doc(dono, 'users/dono/products/p1')));
+// conta por senha sem owners/{uid} (auto-cadastro) nunca acessa dados nem cria owners
+await assertFails(setDoc(doc(intruso, 'users/intruso/products/p1'), produtoValido));
+await assertFails(setDoc(doc(intruso, 'owners/intruso'), { mustChange: false }));
+// dono não pode alterar outros campos nem o documento de outro
+await assertFails(updateDoc(doc(dono, 'owners/dono'), { mustChange: false, admin: true }));
+await assertFails(updateDoc(doc(intruso, 'owners/dono'), { mustChange: false }));
+// troca feita: libera
+await assertSucceeds(updateDoc(doc(dono, 'owners/dono'), { mustChange: false }));
+await assertSucceeds(setDoc(doc(dono, 'users/dono/products/p1'), produtoValido));
+await assertSucceeds(getDoc(doc(dono, 'users/dono/products/p1')));
+// isolamento: visitante anônimo e outro dono não leem os dados do proprietário
+await assertFails(getDoc(doc(testEnv.authenticatedContext('visitante', { firebase: { sign_in_provider: 'anonymous' } }).firestore(), 'users/dono/products/p1')));
+await assertFails(getDoc(doc(intruso, 'users/dono/products/p1')));
+// não volta a true nem apaga
+await assertFails(updateDoc(doc(dono, 'owners/dono'), { mustChange: true }));
+await assertFails(deleteDoc(doc(dono, 'owners/dono')));
+
 await testEnv.cleanup();
-console.log('firestore.rules: 8 verificações passaram no emulador');
+console.log('firestore.rules: 20 verificações passaram no emulador');

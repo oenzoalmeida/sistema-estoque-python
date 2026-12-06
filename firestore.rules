@@ -3,21 +3,45 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Ambiente do proprietário: contas por e-mail e senha só acessam dados depois
+    // que existir owners/{uid} com mustChange == false. O documento é criado só
+    // pelo script administrativo (Admin SDK); o cliente nunca cria nem apaga.
+    function ehProprietarioLiberado(uid) {
+      return exists(/databases/$(database)/documents/owners/$(uid))
+        && get(/databases/$(database)/documents/owners/$(uid)).data.mustChange == false;
+    }
+
+    function acessoLiberado(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && (request.auth.token.firebase.sign_in_provider != 'password'
+            || ehProprietarioLiberado(uid));
+    }
+
+    match /owners/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      // Única escrita permitida: o proprietário marcar a troca obrigatória como feita.
+      allow update: if request.auth != null && request.auth.uid == uid
+        && resource.data.mustChange == true
+        && request.resource.data.mustChange == false
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mustChange', 'trocadaEm']);
+      allow create, delete: if false;
+    }
+
     // Cada visitante anônimo da demo só acessa o próprio estoque.
     match /users/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read, write: if acessoLiberado(uid);
 
       match /products/{productId} {
         // validação de campos só em escrita: request.resource não existe em read
-        allow read, delete: if request.auth != null && request.auth.uid == uid;
-        allow create, update: if request.auth != null && request.auth.uid == uid
+        allow read, delete: if acessoLiberado(uid);
+        allow create, update: if acessoLiberado(uid)
           && validaProduto();
       }
 
       match /movements/{movementId} {
-        allow read: if request.auth != null && request.auth.uid == uid;
+        allow read: if acessoLiberado(uid);
         // Movimentações são imutáveis: só cria, nunca edita nem apaga.
-        allow create: if request.auth != null && request.auth.uid == uid
+        allow create: if acessoLiberado(uid)
           && validaMovimento();
         allow update, delete: if false;
       }
