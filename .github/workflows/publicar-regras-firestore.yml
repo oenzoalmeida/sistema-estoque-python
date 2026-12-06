@@ -1,0 +1,86 @@
+name: Publicar regras do Firestore
+
+# Execução manual. Ordem fixa:
+# 1) guarda as regras ATUALMENTE ativas como artefato de rollback;
+# 2) roda os testes de permissão e isolamento no Emulator descartável;
+# 3) só publica firestore.rules se tudo acima passar;
+# 4) confere que o que ficou ativo é idêntico ao firestore.rules do repositório.
+# Autenticação keyless via Workload Identity Federation (secrets já existentes
+# FIREBASE_WIF_PROVIDER e FIREBASE_DEPLOY_SA). Nenhum token é criado ou guardado.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publicar-regras-firestore
+  cancel-in-progress: false
+
+env:
+  PROJETO: oenzoa-estoque
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: google-github-actions/auth@v3
+        id: auth
+        with:
+          workload_identity_provider: ${{ secrets.FIREBASE_WIF_PROVIDER }}
+          service_account: ${{ secrets.FIREBASE_DEPLOY_SA }}
+          token_format: access_token
+
+      - name: Exportar regras ativas (rollback)
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          set -euo pipefail
+          api=https://firebaserules.googleapis.com/v1
+          ruleset=$(curl -sS --fail -H "Authorization: Bearer $ACCESS_TOKEN" "$api/projects/$PROJETO/releases/cloud.firestore" | jq -r .rulesetName)
+          test -n "$ruleset" && test "$ruleset" != null
+          mkdir -p rollback
+          curl -sS --fail -H "Authorization: Bearer $ACCESS_TOKEN" "$api/$ruleset" | jq -r '.source.files[0].content' > rollback/firestore.rules.ativa
+          test -s rollback/firestore.rules.ativa
+          echo "Ruleset ativo: ${ruleset##*/}"
+          echo "Diferença entre o que está no ar e o repositório:"
+          diff -u rollback/firestore.rules.ativa firestore.rules || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: regras-ativas-antes-da-publicacao
+          path: rollback/firestore.rules.ativa
+          retention-days: 90
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Testes de permissão e isolamento no Emulator
+        run: |
+          npm install --no-save --legacy-peer-deps firebase@13 @firebase/rules-unit-testing@5 firebase-tools@15
+          npx firebase emulators:exec --only firestore --project demo-oenzoa-estoque 'node --test tests/firestore.rules.test.mjs tests/firestore-movement-emulator.test.mjs'
+
+      - name: Publicar firestore.rules
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: npx firebase deploy --only firestore:rules --project "$PROJETO" --non-interactive --token "$ACCESS_TOKEN"
+
+      - name: Conferir regras ativas depois da publicação
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          set -euo pipefail
+          api=https://firebaserules.googleapis.com/v1
+          ruleset=$(curl -sS --fail -H "Authorization: Bearer $ACCESS_TOKEN" "$api/projects/$PROJETO/releases/cloud.firestore" | jq -r .rulesetName)
+          curl -sS --fail -H "Authorization: Bearer $ACCESS_TOKEN" "$api/$ruleset" | jq -r '.source.files[0].content' > ativa-depois.rules
+          diff <(sed -e 's/[[:space:]]*$//' ativa-depois.rules) <(sed -e 's/[[:space:]]*$//' firestore.rules)
+          echo "Regras ativas conferem com firestore.rules (ruleset ${ruleset##*/})."
