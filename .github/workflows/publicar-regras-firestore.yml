@@ -82,5 +82,8 @@ jobs:
           api=https://firebaserules.googleapis.com/v1
           ruleset=$(curl -sS --fail -H "Authorization: Bearer $ACCESS_TOKEN" "$api/projects/$PROJETO/releases/cloud.firestore" | jq -r .rulesetName)
           curl -sS --fail -H "Authorization: Bearer $ACCESS_TOKEN" "$api/$ruleset" | jq -r '.source.files[0].content' > ativa-depois.rules
-          diff <(sed -e 's/[[:space:]]*$//' ativa-depois.rules) <(sed -e 's/[[:space:]]*$//' firestore.rules)
+          # Ignora espaços no fim das linhas e linhas em branco no fim do arquivo (o ruleset ativo
+          # é gravado com uma linha final a mais). Qualquer outra diferença continua reprovando.
+          normaliza() { sed -e 's/[[:space:]]*$//' "$1" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}'; }
+          diff <(normaliza ativa-depois.rules) <(normaliza firestore.rules)
           echo "Regras ativas conferem com firestore.rules (ruleset ${ruleset##*/})."
