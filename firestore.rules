@@ -11,10 +11,16 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/owners/$(uid)).data.mustChange == false;
     }
 
+    // Auditoria v4 (item 09): antes, qualquer provedor diferente de 'password'
+    // passava sem a liberação do proprietário — um provedor novo habilitado no
+    // console abriria acesso por engano. Agora só 'anonymous' (demo) entra sem
+    // liberação; e-mail e senha exige owners/{uid} liberado; qualquer outro
+    // provedor é negado até uma decisão explícita aqui.
     function acessoLiberado(uid) {
       return request.auth != null && request.auth.uid == uid
-        && (request.auth.token.firebase.sign_in_provider != 'password'
-            || ehProprietarioLiberado(uid));
+        && (request.auth.token.firebase.sign_in_provider == 'anonymous'
+            || (request.auth.token.firebase.sign_in_provider == 'password'
+                && ehProprietarioLiberado(uid)));
     }
 
     match /owners/{uid} {
@@ -34,15 +40,22 @@ service cloud.firestore {
       match /products/{productId} {
         // validação de campos só em escrita: request.resource não existe em read
         allow read, delete: if acessoLiberado(uid);
-        allow create, update: if acessoLiberado(uid)
+        allow create: if acessoLiberado(uid)
           && validaProduto();
+        // Auditoria v4 (item 05): variação de quantidade exige a movimentação
+        // correspondente na mesma transação (ultimoMovimentoId aponta para ela).
+        allow update: if acessoLiberado(uid)
+          && validaProduto()
+          && variacaoAcompanhada(uid, productId);
       }
 
       match /movements/{movementId} {
         allow read: if acessoLiberado(uid);
-        // Movimentações são imutáveis: só cria, nunca edita nem apaga.
+        // Movimentações são imutáveis: só cria, nunca edita nem apaga. A criação
+        // exige o vínculo de volta com o produto na mesma transação (item 05).
         allow create: if acessoLiberado(uid)
-          && validaMovimento();
+          && validaMovimento()
+          && movimentoLigadoAoProduto(uid, movementId);
         allow update, delete: if false;
       }
     }
@@ -54,7 +67,9 @@ service cloud.firestore {
         && d.categoria is string && d.categoria.size() <= 60
         && d.quantidade is int && d.quantidade >= 0
         && d.estoqueMinimo is int && d.estoqueMinimo >= 0
-        && d.preco is number && d.preco >= 0;
+        && d.preco is number && d.preco >= 0
+        && (!('ultimoMovimentoId' in d) || (d.ultimoMovimentoId is string
+            && d.ultimoMovimentoId.size() > 0 && d.ultimoMovimentoId.size() <= 128));
     }
 
     function validaMovimento() {
@@ -64,6 +79,43 @@ service cloud.firestore {
         && d.tipo in ['entrada', 'saida']
         && d.quantidade is int && d.quantidade > 0
         && (!('motivo' in d) || (d.motivo is string && d.motivo.size() <= 300));
+    }
+
+    // Sem variação de quantidade, nada a exigir (edição de nome, preço etc.).
+    // Com variação, exige o movimento que a cobre, criado na mesma transação:
+    // o produto aponta ultimoMovimentoId para ele e o documento existe no
+    // estado pós-transação (existsAfter/getAfter), com produtoId, tipo e
+    // quantidade coerentes com a variação. Avaliado com curto-circuito: os
+    // acessos abaixo só acontecem quando há variação.
+    function variacaoAcompanhada(uid, productId) {
+      return resource.data.quantidade == request.resource.data.quantidade
+        || movimentoCobreVariacao(uid, productId);
+    }
+
+    function movimentoCobreVariacao(uid, productId) {
+      let antes = resource.data.quantidade;
+      let depois = request.resource.data.quantidade;
+      let mid = request.resource.data.ultimoMovimentoId;
+      let movRef = /databases/$(database)/documents/users/$(uid)/movements/$(mid);
+      return mid is string
+        && existsAfter(movRef)
+        && getAfter(movRef).data.produtoId == productId
+        && getAfter(movRef).data.quantidade == math.abs(depois - antes)
+        && getAfter(movRef).data.tipo == (depois > antes ? 'entrada' : 'saida');
+    }
+
+    // Direção oposta: toda movimentação criada precisa ser de um produto que
+    // existe e terminar a transação apontando de volta para ela. A coerência
+    // de quantidade/tipo já é garantida pelo lado do produto
+    // (movimentoCobreVariacao): conferir a aritmética aqui também leria o
+    // estado mais recente do produto em commit concorrente e transformaria
+    // retentativa legítima de transação em permission-denied (validado no
+    // emulador com 10 escritores simultâneos).
+    function movimentoLigadoAoProduto(uid, movementId) {
+      let d = request.resource.data;
+      let prodRef = /databases/$(database)/documents/users/$(uid)/products/$(d.produtoId);
+      return exists(prodRef)
+        && getAfter(prodRef).data.ultimoMovimentoId == movementId;
     }
   }
 }

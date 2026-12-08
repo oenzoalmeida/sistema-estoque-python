@@ -25,6 +25,7 @@ test('usa saldo e nome lidos dentro da transação e grava saldo/histórico junt
   const tx = transaction(10);
   assert.equal(await move(tx), 3);
   assert.equal(tx.writes[0].data.quantidade, 3);
+  assert.equal(tx.writes[0].data.ultimoMovimentoId, 'm1', 'produto aponta para a movimentação da mesma transação (regra v4)');
   assert.deepEqual(tx.writes[1].data, {
     produtoId: 'p1', produtoNome: 'Produto atual', tipo: 'saida', quantidade: 7,
     motivo: 'Venda', criadoEm: 'SERVER_TIME',

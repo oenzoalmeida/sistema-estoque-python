@@ -22,7 +22,7 @@ test('escritas concorrentes no mesmo produto serializam sem perder movimentaçõ
   t.after(() => testEnv.cleanup());
   await testEnv.clearFirestore();
   const uid = 'uid-concorrencia';
-  const db = testEnv.authenticatedContext(uid).firestore();
+  const db = testEnv.authenticatedContext(uid, { firebase: { sign_in_provider: 'anonymous' } }).firestore();
   const produtoRef = doc(db, 'users', uid, 'products', 'p1');
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     await ctx.firestore().doc('users/' + uid + '/products/p1').set({
