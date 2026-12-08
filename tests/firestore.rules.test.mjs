@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import {
   initializeTestEnvironment, assertSucceeds, assertFails,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, deleteDoc, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, deleteDoc, updateDoc, runTransaction, serverTimestamp, collection } from 'firebase/firestore';
+import { movimentarEmTransacao } from '../web/movement-transaction.js';
 
 const rules = readFileSync('firestore.rules', 'utf8');
 const testEnv = await initializeTestEnvironment({
@@ -13,8 +14,9 @@ const testEnv = await initializeTestEnvironment({
   firestore: { rules },
 });
 
-const alice = testEnv.authenticatedContext('alice').firestore();
-const bob = testEnv.authenticatedContext('bob').firestore();
+const demo = { firebase: { sign_in_provider: 'anonymous' } };
+const alice = testEnv.authenticatedContext('alice', demo).firestore();
+const bob = testEnv.authenticatedContext('bob', demo).firestore();
 const anon = testEnv.unauthenticatedContext().firestore();
 
 const produtoValido = { nome: 'Mouse', descricao: '', categoria: 'Periféricos', quantidade: 3, estoqueMinimo: 1, preco: 99.9 };
@@ -28,10 +30,20 @@ await assertFails(getDoc(doc(bob, 'users/alice/products/p1')));
 await assertFails(getDoc(doc(anon, 'users/alice/products/p1')));
 // validação de campos: quantidade negativa é barrada
 await assertFails(setDoc(doc(alice, 'users/alice/products/p2'), { ...produtoValido, quantidade: -1 }));
-// movimentações: criação válida entra; update e delete são negados (imutáveis)
-await assertSucceeds(setDoc(doc(alice, 'users/alice/movements/m1'), { produtoId: 'p1', produtoNome: 'Mouse', tipo: 'entrada', quantidade: 2 }));
+
+// auditoria v4 (item 05): variação de quantidade exige movimentação vinculada
+// na mesma transação, e movimentação órfã (sem o vínculo de volta) é negada
+await assertFails(setDoc(doc(alice, 'users/alice/movements/orfao'), { produtoId: 'p1', produtoNome: 'Mouse', tipo: 'entrada', quantidade: 2 }));
+await assertFails(updateDoc(doc(alice, 'users/alice/products/p1'), { quantidade: 5 }));
+// transação real do app (produto + movimentação juntos) continua passando
+await assertSucceeds(runTransaction(alice, (tx) => movimentarEmTransacao(
+  tx, doc(alice, 'users/alice/products/p1'), doc(collection(alice, 'users/alice/movements')),
+  { tipo: 'entrada', quantidade: 2, motivo: 'reposição' }, () => serverTimestamp())));
+// movimentação criada pela transação é imutável: update e delete são negados
 await assertFails(setDoc(doc(alice, 'users/alice/movements/m1'), { produtoId: 'p1', produtoNome: 'Mouse', tipo: 'saida', quantidade: 1 }));
 await assertFails(deleteDoc(doc(alice, 'users/alice/movements/m1')));
+// provedor fora da lista (item 09): nem 'custom' nem qualquer outro futuro acessa
+await assertFails(getDoc(doc(testEnv.authenticatedContext('custom-provider', { firebase: { sign_in_provider: 'custom' } }).firestore(), 'users/alice/products/p1')));
 
 // ---- ambiente do proprietário (provedor 'password') ----
 const pw = { firebase: { sign_in_provider: 'password' } };
@@ -61,4 +73,4 @@ await assertFails(updateDoc(doc(dono, 'owners/dono'), { mustChange: true }));
 await assertFails(deleteDoc(doc(dono, 'owners/dono')));
 
 await testEnv.cleanup();
-console.log('firestore.rules: 20 verificações passaram no emulador');
+console.log('firestore.rules: 24 verificações passaram no emulador');
