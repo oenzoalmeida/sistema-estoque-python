@@ -27,6 +27,9 @@ import {
   getFirestore, collection, doc, addDoc, setDoc, deleteDoc,
   getDocs, getDoc, updateDoc, onSnapshot, query, orderBy, serverTimestamp, runTransaction,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import {
+  initializeAppCheck, ReCaptchaEnterpriseProvider,
+} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check.js';
 
 import { movimentarEmTransacao } from './movement-transaction.js';
 
@@ -40,6 +43,18 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
+
+// App Check com reCAPTCHA Enterprise (Fraud Defense): atesta que as
+// requisições vêm da demo legítima, mitigando abuso de cota por bots
+// (item 14 da auditoria v4). A chave de site é pública por natureza;
+// o segredo correspondente fica só no console Firebase, nunca aqui.
+// Registrar o provedor no console NÃO ativa a obrigatoriedade: a
+// enforcement por API só é ligada manualmente depois da validação.
+initializeAppCheck(app, {
+  provider: new ReCaptchaEnterpriseProvider('6Lf-a0IuAAAAANy1QVB3Cd6MqzcLdJEdD3qNt7Ni'),
+  isTokenAutoRefreshEnabled: true,
+});
+
 const auth = getAuth(app);
 const db = getFirestore(app);
 
