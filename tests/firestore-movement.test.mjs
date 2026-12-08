@@ -36,6 +36,8 @@ test('adaptador usa runTransaction e recalcula no retry, sem writeBatch/saldo do
       JSON.stringify(asModule('export const initializeApp = () => ({});')))
     .replace(/'https:\/\/www.gstatic.com\/firebasejs\/[^']+firebase-auth.js'/,
       JSON.stringify(asModule('export const getAuth = () => ({}); export const signInAnonymously = () => {}; export const signInWithEmailAndPassword = () => {}, signOut = () => {}, updatePassword = () => {}, reauthenticateWithCredential = () => {}, sendPasswordResetEmail = () => {}, onAuthStateChanged = () => {}; export const EmailAuthProvider = {};')))
+    .replace(/'https:\/\/www.gstatic.com\/firebasejs\/[^']+firebase-app-check.js'/,
+      JSON.stringify(asModule('export const initializeAppCheck = () => {}; export const ReCaptchaEnterpriseProvider = class {};' )))
     .replace(/'https:\/\/www.gstatic.com\/firebasejs\/[^']+firebase-firestore.js'/, JSON.stringify(sdk))
     .replace("'./movement-transaction.js'", JSON.stringify(helper));
   const { registrarMovimentacao } = await import(asModule(code));
