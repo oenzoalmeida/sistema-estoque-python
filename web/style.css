@@ -572,8 +572,6 @@ label { color: var(--texto-2); font-weight: 600; }
 .tabela tr:hover td { background: #F4EEE0; }
 .tabela .num { font-family: 'IBM Plex Mono', monospace; }
 
-.barra { background: #E4DCC9; border-radius: 4px; }
-.barra > div, .barra .preenchimento { background: linear-gradient(90deg, #d9ad00, #F5C518); border-radius: 4px; }
 
 .historico .mov-produto { font-weight: 600; }
 .historico time, .historico .mov-data { color: var(--texto-2); font-family: 'IBM Plex Mono', monospace; font-size: .8rem; }
