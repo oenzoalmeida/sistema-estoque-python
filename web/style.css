@@ -357,6 +357,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 /* [hidden] precisa vencer o display:flex do próprio .loading, senão o
    indicador de carregamento continua visível após o app abrir. */
 .loading[hidden] { display: none; }
+[hidden] { display: none !important; }
 
 /* ------------------------------------------------------------------
    Polimento de interface e movimento (referência de design: diretrizes
@@ -611,20 +612,20 @@ label { color: var(--texto-2); font-weight: 600; }
 .letreiro-trilho {
   display: flex;
   width: max-content;
-  animation: deposito-letreiro 28s linear infinite;
+  animation: none;
 }
+.letreiro-trilho { width: auto; animation: none; justify-content: center; flex-wrap: wrap; }
 .letreiro-trilho span {
-  white-space: nowrap;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.5;
   font-family: 'IBM Plex Mono', monospace;
   font-size: .72rem;
   font-weight: 600;
   letter-spacing: .18em;
   text-transform: uppercase;
   color: #F5C518;
-  padding-right: 12px;
-}
-@keyframes deposito-letreiro {
-  to { transform: translateX(-50%); }
+  padding: 0 12px;
 }
 
 .card { transition: transform 120ms ease-out, box-shadow 120ms ease-out; }
@@ -647,7 +648,7 @@ label { color: var(--texto-2); font-weight: 600; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .topbar::after, .letreiro-trilho, .btn-primary { animation: none; }
+  .topbar::after, .btn-primary { animation: none; }
 }
 
 /* v2.1: mobile sem rolagem horizontal; números grandes só onde cabem. */
@@ -695,12 +696,14 @@ html, body { overflow-x: clip; }
     background: var(--superficie);
     box-shadow: -6px 0 8px -6px rgba(33, 28, 20, .25);
   }
+  .tabela th.acoes-col { background: var(--superficie-2); }
   .tabela tr:hover td.acoes-col { background: var(--superficie-2); }
   .tabela .acoes { flex-wrap: nowrap; }
 }
 
 /* Até 640px o botão do painel ocupa a largura toda e os filtros empilham. */
 @media (max-width: 640px) {
+  .tabela { border: 0; }
   .painel-head .btn { width: 100%; }
   .barra { flex-direction: column; }
   .barra input[type="search"], .barra select { flex: 0 0 auto; width: 100%; }

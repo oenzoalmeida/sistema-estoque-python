@@ -40,11 +40,7 @@
     </div>
   </header>
 
-  <div class="letreiro" aria-hidden="true">
-    <div class="letreiro-trilho">
-      <span>Controle total ✦ Tempo real ✦ Histórico completo ✦ Alerta de estoque baixo ✦ Exportação CSV ✦ </span><span>Controle total ✦ Tempo real ✦ Histórico completo ✦ Alerta de estoque baixo ✦ Exportação CSV ✦ </span>
-    </div>
-  </div>
+  <div class="letreiro" aria-hidden="true"><div class="letreiro-trilho"><span>Produtos ✦ Movimentações ✦ Alerta de estoque baixo ✦ Exportação CSV</span></div></div>
 
   <main class="container" id="app" hidden>
     <!-- DASHBOARD -->
@@ -94,12 +90,12 @@
     <section class="painel">
       <div class="painel-head"><h2>Histórico de movimentações</h2></div>
       <ul class="historico" id="historico"></ul>
-      <p class="vazio" id="historico-vazio">Nenhuma movimentação registrada ainda.</p>
+      <p class="vazio" id="historico-vazio" hidden>Nenhuma movimentação registrada ainda.</p>
     </section>
 
     <footer class="rodape">
-      <p>Versão web do <a href="https://github.com/oenzoalmeida/sistema-estoque-python" rel="noopener">Sistema de Estoque em Python</a>, projeto acadêmico de 2026. Cada visitante tem um estoque próprio de demonstração.</p>
-      <p>Como a demo funciona: o acesso é anônimo e o estoque fica vinculado a uma sessão deste navegador. Limpar os dados do navegador ou trocar de dispositivo cria um estoque novo, e o anterior pode ficar inacessível. Não use para dados reais.</p>
+      <p>Versão web do <a href="https://github.com/oenzoalmeida/sistema-estoque-python" rel="noopener">Sistema de Estoque em Python</a>, projeto acadêmico de 2026.</p>
+      <p>Demonstração: cada visitante tem um estoque próprio, ligado a este navegador. Limpar os dados do navegador ou trocar de dispositivo cria um estoque novo, e o anterior pode ficar inacessível. Não use dados reais.</p>
     </footer>
   </main>
 

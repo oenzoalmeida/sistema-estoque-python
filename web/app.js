@@ -19,6 +19,8 @@ const estado = {
   produtoEditando: null,
   movimento: { produto: null, tipo: null },
   exclusao: null,
+  pronto: false,
+  temporizadorConexao: null,
 };
 
 const el = {
@@ -193,9 +195,16 @@ async function iniciar() {
     estado.uid = await iniciarAutenticacao();
     await iniciarPainelDados();
   } catch (e) {
-    el.loading.textContent = 'Não foi possível conectar. Verifique sua conexão e recarregue.';
+    mostrarErroConexao();
     console.error(e);
   }
+}
+
+function mostrarErroConexao() {
+  el.app.hidden = true;
+  el.loading.hidden = false;
+  el.loading.setAttribute('role', 'alert');
+  el.loading.textContent = 'Não foi possível conectar. Verifique sua conexão e recarregue.';
 }
 
 async function iniciarPainel(uid) {
@@ -208,6 +217,12 @@ async function iniciarPainelDados() {
     ouvirDados(estado.uid, {
       aoReceberProdutos(produtos) {
         estado.produtos = produtos;
+        if (!estado.pronto) {
+          estado.pronto = true;
+          clearTimeout(estado.temporizadorConexao);
+          el.loading.hidden = true;
+          el.app.hidden = false;
+        }
         render();
       },
       aoReceberMovimentos(movimentos) {
@@ -219,8 +234,9 @@ async function iniciarPainelDados() {
         toast('Falha ao sincronizar dados. Recarregue a página.', true);
       },
     });
-    el.loading.hidden = true;
-    el.app.hidden = false;
+    estado.temporizadorConexao = setTimeout(() => {
+      if (!estado.pronto) mostrarErroConexao();
+    }, 10000);
   }
 }
 
