@@ -146,3 +146,28 @@ Abertura direta, sem login. Cada navegador recebe um estoque de demonstração i
 ## Autor
 
 Enzo Almeida
+
+### Primeiro acesso ao ambiente do proprietário
+
+Este fluxo usa o e-mail de redefinição do Firebase Auth. A conta é criada com uma senha aleatória que não é exibida, armazenada em arquivo nem entregue a ninguém. O proprietário define sua senha no link do Firebase. A área de demonstração continua anônima e isolada.
+
+**Antes de publicar:** revise as regras em ambiente descartável. Confira no Firebase Console o provedor Email/Password, as políticas de senha (a tela antiga validava 12 caracteres, letras e números; revise a política do Firebase para manter esse mínimo), os domínios autorizados e a entrega do template de redefinição. Consulte `owners` para identificar quem tem `mustChange: true` e confirme o e-mail de recuperação dessas contas antes da mudança. Sem um canal confirmado, adie a publicação para não bloquear quem ainda depende da senha temporária. As contas ativas com `mustChange: false` não precisam ser alteradas.
+
+**Novo proprietário:** em ambiente administrativo com Node.js 22, dependência `firebase-admin@13` e Application Default Credentials autorizadas para o projeto, execute:
+
+```bash
+node scripts/criar-proprietario.mjs --projeto ID_DO_PROJETO --email pessoa@example.test --dry-run
+```
+
+Confira o projeto e o e-mail. Execute sem `--dry-run`. No Firebase Console, em **Authentication → Users**, selecione a conta recém-criada e use a opção de redefinição de senha para o e-mail cadastrado. O próprio proprietário também pode solicitar o link na tela de login. O script não envia e-mail nem redefine conta existente por engano. Se a criação parar no meio, consulte o Firebase Auth e o documento `owners` antes de repetir: a conta pode ter sido criada desativada. Não apague nem ative uma conta desconhecida.
+
+**Conta legada pendente:** publique primeiro as regras novas pelo fluxo específico do Firestore (não confunda com o workflow de Hosting), depois publique a tela atualizada. Para cada proprietário pendente com e-mail confirmado, reemita individualmente, usando o mesmo UID:
+
+```bash
+node scripts/criar-proprietario.mjs --projeto ID_DO_PROJETO --email pessoa@example.test \
+  --reemitir UID --regras-publicadas
+```
+
+Na reemissão, a senha antiga é substituída, as sessões anteriores à revogação deixam de servir para acessar o estoque e o UID e os dados são preservados. A ação rejeita proprietário ativo, conta suspensa fora deste procedimento ou conta com outro provedor vinculado. Se interrompida, confirme o estado antes de retomar. Envie o link oficial de redefinição e confira com o proprietário se ele consegue entrar. Não compartilhe códigos ou links de redefinição por chat ou logs.
+
+Documentação: [redefinição no Firebase Auth](https://firebase.google.com/docs/auth/web/manage-users#send_a_password_reset_email) e [revogação de sessões](https://firebase.google.com/docs/auth/admin/manage-sessions).
