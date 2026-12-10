@@ -19,7 +19,7 @@ const alice = testEnv.authenticatedContext('alice', demo).firestore();
 const bob = testEnv.authenticatedContext('bob', demo).firestore();
 const anon = testEnv.unauthenticatedContext().firestore();
 
-const produtoValido = { nome: 'Mouse', descricao: '', categoria: 'Periféricos', quantidade: 3, estoqueMinimo: 1, preco: 99.9 };
+const produtoValido = { nome: 'Mouse', descricao: '', categoria: 'Periféricos', quantidade: 3, estoqueMinimo: 1, preco: 99.9, criadoEm: serverTimestamp(), atualizadoEm: serverTimestamp() };
 
 // dono cria e lê produto válido no próprio espaço
 await assertSucceeds(setDoc(doc(alice, 'users/alice/products/p1'), produtoValido));
@@ -30,6 +30,21 @@ await assertFails(getDoc(doc(bob, 'users/alice/products/p1')));
 await assertFails(getDoc(doc(anon, 'users/alice/products/p1')));
 // validação de campos: quantidade negativa é barrada
 await assertFails(setDoc(doc(alice, 'users/alice/products/p2'), { ...produtoValido, quantidade: -1 }));
+// O formato oficial não tem campo 'id'; o identificador é a referência.
+await assertFails(setDoc(doc(alice, 'users/alice/products/p2'), { ...produtoValido, id: 'identificador-cadastral' }));
+await assertFails(updateDoc(doc(alice, 'users/alice/products/p1'), { id: 'identificador-cadastral' }));
+await assertSucceeds(updateDoc(doc(alice, 'users/alice/products/p1'), { descricao: 'Edição cadastral', atualizadoEm: serverTimestamp() }));
+// Dados anteriores às regras novas continuam operáveis, sem alterar o campo antigo.
+const caminhoLegado = 'users/alice/products/produto-legado';
+const refLegado = doc(alice, caminhoLegado);
+await testEnv.withSecurityRulesDisabled(async (ctx) => {
+  await setDoc(doc(ctx.firestore(), caminhoLegado), { ...produtoValido, id: 'id-cadastral-antigo' });
+});
+await assertSucceeds(updateDoc(refLegado, { descricao: 'Edição de produto legado', atualizadoEm: serverTimestamp() }));
+await assertFails(updateDoc(refLegado, { id: 'nova-referencia-cadastral' }));
+await assertSucceeds(runTransaction(alice, (tx) => movimentarEmTransacao(
+  tx, refLegado, doc(collection(alice, 'users/alice/movements')),
+  { tipo: 'entrada', quantidade: 1, motivo: 'reposição' }, () => serverTimestamp())));
 
 // auditoria v4 (item 05): variação de quantidade exige movimentação vinculada
 // na mesma transação, e movimentação órfã (sem o vínculo de volta) é negada
@@ -73,4 +88,4 @@ await assertFails(updateDoc(doc(dono, 'owners/dono'), { mustChange: true }));
 await assertFails(deleteDoc(doc(dono, 'owners/dono')));
 
 await testEnv.cleanup();
-console.log('firestore.rules: 24 verificações passaram no emulador');
+console.log('firestore.rules: todas as verificações passaram no emulador');
