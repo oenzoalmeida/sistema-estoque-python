@@ -98,19 +98,21 @@ function renderTabela() {
   const lista = produtosFiltrados();
   el.corpo.innerHTML = lista.map((p) => {
     const sit = situacaoDo(p);
+    // IDs de documentos são texto, inclusive quando não foram gerados pelo SDK.
+    const id = escapeHtml(p.id);
     return `<tr>
       <td class="prod" data-label="Produto">${escapeHtml(p.nome)}${p.descricao ? `<small>${escapeHtml(p.descricao)}</small>` : ''}</td>
       <td data-label="Categoria">${escapeHtml(p.categoria || '—')}</td>
-      <td class="num" data-label="Qtd."><strong>${p.quantidade}</strong></td>
-      <td class="num" data-label="Mín.">${p.estoqueMinimo}</td>
+      <td class="num" data-label="Qtd."><strong>${escapeHtml(p.quantidade)}</strong></td>
+      <td class="num" data-label="Mín.">${escapeHtml(p.estoqueMinimo)}</td>
       <td class="num" data-label="Valor un.">${formatarMoeda(p.preco || 0)}</td>
       <td class="num" data-label="Valor total">${formatarMoeda((p.quantidade || 0) * (p.preco || 0))}</td>
       <td data-label="Situação"><span class="situacao ${sit}">${SITUACAO_ROTULO[sit]}</span></td>
       <td class="acoes-col"><div class="acoes">
-        <button class="btn btn-mini btn-entrada" data-mov="entrada" data-id="${p.id}" title="Registrar entrada">+ Entrada</button>
-        <button class="btn btn-mini btn-saida" data-mov="saida" data-id="${p.id}" title="Registrar saída">− Saída</button>
-        <button class="btn btn-mini" data-editar="${p.id}" title="Editar">Editar</button>
-        <button class="btn btn-mini btn-danger" data-excluir="${p.id}" title="Excluir">Excluir</button>
+        <button class="btn btn-mini btn-entrada" data-mov="entrada" data-id="${id}" title="Registrar entrada">+ Entrada</button>
+        <button class="btn btn-mini btn-saida" data-mov="saida" data-id="${id}" title="Registrar saída">− Saída</button>
+        <button class="btn btn-mini" data-editar="${id}" title="Editar">Editar</button>
+        <button class="btn btn-mini btn-danger" data-excluir="${id}" title="Excluir">Excluir</button>
       </div></td>
     </tr>`;
   }).join('');
@@ -125,9 +127,10 @@ function renderTabela() {
 function renderHistorico() {
   el.historico.innerHTML = estado.movimentos.slice(0, 30).map((m) => {
     const data = m.criadoEm?.toDate ? m.criadoEm.toDate() : null;
+    const entrada = m.tipo === 'entrada';
     return `<li>
-      <span class="tipo ${m.tipo}">${m.tipo === 'entrada' ? 'Entrada' : 'Saída'}</span>
-      <span>${m.quantidade} × ${escapeHtml(m.produtoNome)}${m.motivo ? ` — ${escapeHtml(m.motivo)}` : ''}</span>
+      <span class="tipo ${entrada ? 'entrada' : 'saida'}">${entrada ? 'Entrada' : 'Saída'}</span>
+      <span>${escapeHtml(m.quantidade)} × ${escapeHtml(m.produtoNome)}${m.motivo ? ` — ${escapeHtml(m.motivo)}` : ''}</span>
       <span class="quando">${data ? data.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : ''}</span>
     </li>`;
   }).join('');
@@ -306,7 +309,7 @@ function abrirModalMovimento(tipo, produto) {
   el.formMovimento.reset();
   el.movErro.hidden = true;
   el.modalMovimentoTitulo.textContent = tipo === 'entrada' ? 'Registrar entrada' : 'Registrar saída';
-  el.movProduto.innerHTML = `Produto: <strong>${escapeHtml(produto.nome)}</strong> · em estoque: <strong>${produto.quantidade}</strong>`;
+  el.movProduto.innerHTML = `Produto: <strong>${escapeHtml(produto.nome)}</strong> · em estoque: <strong>${escapeHtml(produto.quantidade)}</strong>`;
   el.btnConfirmarMovimento.textContent = tipo === 'entrada' ? 'Confirmar entrada' : 'Confirmar saída';
   el.modalMovimento.showModal();
 }
@@ -339,7 +342,7 @@ function abrirModalExcluir(produto) {
   el.excluirTexto.innerHTML =
     `Excluir <strong>${escapeHtml(produto.nome)}</strong>? ` +
     (produto.quantidade > 0
-      ? `Há <strong>${produto.quantidade}</strong> unidade(s) em estoque. `
+      ? `Há <strong>${escapeHtml(produto.quantidade)}</strong> unidade(s) em estoque. `
       : '') +
     'O histórico de movimentações será mantido.';
   el.modalExcluir.showModal();

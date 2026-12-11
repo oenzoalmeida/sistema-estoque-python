@@ -81,12 +81,12 @@ export function ouvirDados(uid, { aoReceberProdutos, aoReceberMovimentos, aoErro
 
   const unsubscribeP = onSnapshot(
     qProd,
-    (snap) => aoReceberProdutos(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+    (snap) => aoReceberProdutos(snap.docs.map((d) => ({ ...d.data(), id: d.id }))),
     aoErro,
   );
   const unsubscribeM = onSnapshot(
     qMov,
-    (snap) => aoReceberMovimentos(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+    (snap) => aoReceberMovimentos(snap.docs.map((d) => ({ ...d.data(), id: d.id }))),
     aoErro,
   );
   return () => { unsubscribeP(); unsubscribeM(); };
