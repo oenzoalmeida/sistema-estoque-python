@@ -20,12 +20,11 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   getAuth, signInAnonymously, signInWithEmailAndPassword, signOut,
-  updatePassword, reauthenticateWithCredential, EmailAuthProvider,
   sendPasswordResetEmail, onAuthStateChanged,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
   getFirestore, collection, doc, addDoc, setDoc, deleteDoc,
-  getDocs, getDoc, updateDoc, onSnapshot, query, orderBy, serverTimestamp, runTransaction,
+  getDocs, getDoc, onSnapshot, query, orderBy, serverTimestamp, runTransaction,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import {
   initializeAppCheck, ReCaptchaEnterpriseProvider,
@@ -140,16 +139,7 @@ export async function lerPerfilProprietario(uid) {
   return snap.exists() ? snap.data() : null;
 }
 
-/** Troca a senha (exige a senha atual) e libera o acesso aos dados. */
-export async function trocarSenhaProprietario(senhaAtual, novaSenha) {
-  const user = auth.currentUser;
-  if (!user?.email) throw new Error('Sessão inválida.');
-  await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, senhaAtual));
-  await updatePassword(user, novaSenha);
-  await updateDoc(doc(db, 'owners', user.uid), { mustChange: false, trocadaEm: serverTimestamp() });
-}
-
 /** Recuperação: Firebase envia o e-mail; resposta neutra, sem revelar se a conta existe. */
 export async function recuperarSenha(email) {
-  try { await sendPasswordResetEmail(auth, email); } catch (e) { console.warn(e.code); }
+  await sendPasswordResetEmail(auth, email);
 }

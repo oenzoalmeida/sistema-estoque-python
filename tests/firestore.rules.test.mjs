@@ -64,28 +64,39 @@ await assertFails(getDoc(doc(testEnv.authenticatedContext('custom-provider', { f
 const pw = { firebase: { sign_in_provider: 'password' } };
 const dono = testEnv.authenticatedContext('dono', pw).firestore();
 const intruso = testEnv.authenticatedContext('intruso', pw).firestore();
-await testEnv.withSecurityRulesDisabled(async (ctx) => {
-  await setDoc(doc(ctx.firestore(), 'owners/dono'), { mustChange: true });
+const sessaoDe = (auth_time) => testEnv.authenticatedContext('dono', { ...pw, auth_time }).firestore();
+const perfil = doc(dono, 'owners/dono');
+const produtoDono = (db) => doc(db, 'users/dono/products/p1');
+const alterarComoAdmin = (dados) => testEnv.withSecurityRulesDisabled(async (ctx) => {
+  await setDoc(doc(ctx.firestore(), 'owners/dono'), dados);
 });
-// enquanto a senha temporária não foi trocada, dados ficam bloqueados
-await assertFails(setDoc(doc(dono, 'users/dono/products/p1'), produtoValido));
-await assertFails(getDoc(doc(dono, 'users/dono/products/p1')));
-// conta por senha sem owners/{uid} (auto-cadastro) nunca acessa dados nem cria owners
+
+await alterarComoAdmin({ mustChange: true });
+await assertSucceeds(getDoc(perfil));
+await assertFails(getDoc(doc(intruso, 'owners/dono')));
+await assertFails(setDoc(produtoDono(dono), produtoValido));
+await assertFails(getDoc(produtoDono(dono)));
 await assertFails(setDoc(doc(intruso, 'users/intruso/products/p1'), produtoValido));
 await assertFails(setDoc(doc(intruso, 'owners/intruso'), { mustChange: false }));
-// dono não pode alterar outros campos nem o documento de outro
-await assertFails(updateDoc(doc(dono, 'owners/dono'), { mustChange: false, admin: true }));
+await assertFails(updateDoc(perfil, { mustChange: false }));
 await assertFails(updateDoc(doc(intruso, 'owners/dono'), { mustChange: false }));
-// troca feita: libera
-await assertSucceeds(updateDoc(doc(dono, 'owners/dono'), { mustChange: false }));
-await assertSucceeds(setDoc(doc(dono, 'users/dono/products/p1'), produtoValido));
-await assertSucceeds(getDoc(doc(dono, 'users/dono/products/p1')));
-// isolamento: visitante anônimo e outro dono não leem os dados do proprietário
-await assertFails(getDoc(doc(testEnv.authenticatedContext('visitante', { firebase: { sign_in_provider: 'anonymous' } }).firestore(), 'users/dono/products/p1')));
-await assertFails(getDoc(doc(intruso, 'users/dono/products/p1')));
-// não volta a true nem apaga
-await assertFails(updateDoc(doc(dono, 'owners/dono'), { mustChange: true }));
-await assertFails(deleteDoc(doc(dono, 'owners/dono')));
+
+// Contas ativas já existentes continuam em funcionamento, sem migração.
+await alterarComoAdmin({ mustChange: false });
+await assertSucceeds(setDoc(produtoDono(dono), produtoValido));
+await assertSucceeds(getDoc(produtoDono(dono)));
+await assertFails(getDoc(produtoDono(intruso)));
+await assertFails(getDoc(produtoDono(testEnv.authenticatedContext('visitante', demo).firestore())));
+await assertFails(getDoc(produtoDono(testEnv.authenticatedContext('dono', { firebase: { sign_in_provider: 'google.com' } }).firestore())));
+
+// Para reemissão, a sessão do segundo de corte e as anteriores não liberam o estoque.
+const corte = 1700000000;
+await alterarComoAdmin({ mustChange: false, authAfter: corte });
+await assertFails(getDoc(produtoDono(sessaoDe(corte - 1))));
+await assertFails(getDoc(produtoDono(sessaoDe(corte))));
+await assertSucceeds(getDoc(produtoDono(sessaoDe(corte + 1))));
+await assertFails(updateDoc(doc(sessaoDe(corte + 1), 'owners/dono'), { authAfter: 0 }));
+await assertFails(deleteDoc(doc(sessaoDe(corte + 1), 'owners/dono')));
 
 await testEnv.cleanup();
-console.log('firestore.rules: todas as verificações passaram no emulador');
+console.log('Testes de isolamento, estoque e acesso de proprietários passaram no emulador.');

@@ -66,8 +66,8 @@ jobs:
 
       - name: Testes de permissão e isolamento no Emulator
         run: |
-          npm install --no-save --legacy-peer-deps firebase@13 @firebase/rules-unit-testing@5 firebase-tools@15
-          npx firebase emulators:exec --only firestore --project demo-oenzoa-estoque 'node --test tests/firestore.rules.test.mjs tests/firestore-movement-emulator.test.mjs'
+          npm install --no-save --legacy-peer-deps firebase@13 @firebase/rules-unit-testing@5 firebase-tools@15 firebase-admin@13
+          npx firebase emulators:exec --only auth,firestore --project demo-oenzoa-estoque 'node --test --test-concurrency=1 tests/firestore.rules.test.mjs tests/firestore-movement-emulator.test.mjs tests/primeiro-acesso-emulator.test.mjs'
 
       - name: Publicar firestore.rules
         env:
