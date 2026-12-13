@@ -1,0 +1,24 @@
+name: StockOpt
+
+on:
+  push:
+    paths:
+      - 'stockopt/**'
+      - '.github/workflows/stockopt.yml'
+  pull_request:
+    paths:
+      - 'stockopt/**'
+      - '.github/workflows/stockopt.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  stockopt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testes do simulador
+        run: |
+          python3 --version
+          python3 -m unittest discover -s stockopt -v
