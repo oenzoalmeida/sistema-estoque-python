@@ -130,21 +130,12 @@
   <dialog id="modal-login" class="modal modal-pequeno">
     <form id="form-login" method="dialog">
       <h2>Ambiente do proprietário</h2>
+      <p>No primeiro acesso, defina sua senha pelo link do Firebase enviado ao e-mail cadastrado.</p>
       <label>E-mail <input type="email" id="login-email" autocomplete="username" required></label>
       <label>Senha <input type="password" id="login-senha" autocomplete="current-password" required></label>
       <p class="form-erro" id="login-erro" role="alert" hidden></p>
       <button type="submit" class="btn btn-primary">Entrar</button>
-      <button type="button" class="btn" id="btn-esqueci">Esqueci a senha</button>
-    </form>
-  </dialog>
-  <dialog id="modal-troca" class="modal modal-pequeno">
-    <form id="form-troca" method="dialog">
-      <h2>Troque a senha temporária</h2>
-      <p>Obrigatório no primeiro acesso. Os dados ficam bloqueados até a troca.</p>
-      <label>Senha temporária <input type="password" id="troca-atual" autocomplete="current-password" required></label>
-      <label>Nova senha (12+ caracteres, letras e números) <input type="password" id="troca-nova" autocomplete="new-password" minlength="12" required></label>
-      <p class="form-erro" id="troca-erro" role="alert" hidden></p>
-      <button type="submit" class="btn btn-primary">Trocar senha</button>
+      <button type="button" class="btn" id="btn-esqueci">Solicitar link para definir ou recuperar senha</button>
     </form>
   </dialog>
   <dialog id="modal-produto" class="modal">

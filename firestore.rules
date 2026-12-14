@@ -3,12 +3,18 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Ambiente do proprietário: contas por e-mail e senha só acessam dados depois
-    // que existir owners/{uid} com mustChange == false. O documento é criado só
-    // pelo script administrativo (Admin SDK); o cliente nunca cria nem apaga.
+    // owners/{uid} é escrito somente pelo Admin SDK. authAfter (quando
+    // presente) invalida sessões anteriores a uma reemissão administrativa.
+    function sessaoDoProprietarioAtual(perfil) {
+      return !('authAfter' in perfil)
+        || (perfil.authAfter is int && request.auth.token.auth_time > perfil.authAfter);
+    }
+
     function ehProprietarioLiberado(uid) {
-      return exists(/databases/$(database)/documents/owners/$(uid))
-        && get(/databases/$(database)/documents/owners/$(uid)).data.mustChange == false;
+      let owner = /databases/$(database)/documents/owners/$(uid);
+      return exists(owner)
+        && get(owner).data.mustChange == false
+        && sessaoDoProprietarioAtual(get(owner).data);
     }
 
     // Auditoria v4 (item 09): antes, qualquer provedor diferente de 'password'
@@ -25,12 +31,7 @@ service cloud.firestore {
 
     match /owners/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
-      // Única escrita permitida: o proprietário marcar a troca obrigatória como feita.
-      allow update: if request.auth != null && request.auth.uid == uid
-        && resource.data.mustChange == true
-        && request.resource.data.mustChange == false
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mustChange', 'trocadaEm']);
-      allow create, delete: if false;
+      allow write: if false;
     }
 
     // Cada visitante anônimo da demo só acessa o próprio estoque.

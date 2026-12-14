@@ -1,13 +1,13 @@
 import {
   usuarioAtual, entrarProprietario, sairProprietario, lerPerfilProprietario,
-  trocarSenhaProprietario, recuperarSenha,
+  recuperarSenha,
   iniciarAutenticacao, ouvirDados, criarProduto, atualizarProduto,
   registrarMovimentacao, excluirProduto,
 } from './firestore.js';
 import {
   situacaoDo, SITUACAO_ROTULO, validarProduto, gerarCsvProdutos,
   descreverMovimentacao, filtrar, categoriasDe, dashboard, formatarMoeda,
-  senhaNovaValida, QuantidadeInvalidaError, EstoqueInsuficienteError, ValidacaoError,
+  QuantidadeInvalidaError, EstoqueInsuficienteError, ValidacaoError,
 } from './model.js';
 
 const $ = (id) => document.getElementById(id);
@@ -150,46 +150,71 @@ const MODO_PROPRIETARIO = document.body.dataset.modo === 'proprietario';
 
 async function iniciarProprietario() {
   const dlgLogin = $('modal-login');
-  const dlgTroca = $('modal-troca');
-  const erro = (id, msg) => { $(id).textContent = msg; $(id).hidden = !msg; };
+  const email = $('login-email');
+  const senha = $('login-senha');
+  const erro = (msg) => {
+    $('login-erro').textContent = msg;
+    $('login-erro').hidden = !msg;
+  };
+  const abrirLogin = () => { if (!dlgLogin.open) dlgLogin.showModal(); };
   $('btn-sair').addEventListener('click', async () => { await sairProprietario(); location.reload(); });
+
+  const encerrarAcesso = async (mensagem) => {
+    await sairProprietario();
+    senha.value = '';
+    erro(mensagem);
+    abrirLogin();
+  };
 
   const liberar = async (user) => {
     const perfil = await lerPerfilProprietario(user.uid);
-    if (!perfil) { await sairProprietario(); erro('login-erro', 'Esta conta não tem acesso ao ambiente do proprietário.'); dlgLogin.showModal(); return; }
-    if (perfil.mustChange) { dlgTroca.showModal(); return; }
+    if (!perfil) {
+      await encerrarAcesso('Esta conta não tem acesso ao ambiente do proprietário.');
+      return;
+    }
+    if (perfil.mustChange !== false) {
+      await encerrarAcesso('Este acesso antigo precisa ser reemitido. Peça ao administrador um novo link para definir a senha.');
+      return;
+    }
+    if ('authAfter' in perfil) {
+      const { authTime } = await user.getIdTokenResult();
+      if (!Number.isSafeInteger(perfil.authAfter) || !(Date.parse(authTime) / 1000 > perfil.authAfter)) {
+        await encerrarAcesso('Sua sessão expirou. Entre novamente com a sua senha.');
+        return;
+      }
+    }
+    dlgLogin.close();
     await iniciarPainel(user.uid);
   };
 
   $('form-login').addEventListener('submit', async (e) => {
     e.preventDefault();
-    try {
-      const user = await entrarProprietario($('login-email').value.trim(), $('login-senha').value);
-      dlgLogin.close();
-      await liberar(user);
-    } catch { erro('login-erro', 'E-mail ou senha incorretos.'); }
+    let user;
+    try { user = await entrarProprietario(email.value.trim(), senha.value); }
+    catch { erro('Não foi possível entrar. Confira o e-mail e a senha ou solicite um link.'); return; }
+    senha.value = '';
+    try { await liberar(user); }
+    catch { await encerrarAcesso('Não foi possível carregar seu acesso. Tente novamente.'); }
   });
   $('btn-esqueci').addEventListener('click', async () => {
-    await recuperarSenha($('login-email').value.trim());
-    erro('login-erro', 'Se o e-mail existir, enviamos o link de recuperação.');
-  });
-  $('form-troca').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const atual = $('troca-atual').value; const nova = $('troca-nova').value;
-    const msg = senhaNovaValida(nova, atual);
-    if (msg) { erro('troca-erro', msg); return; }
-    try {
-      await trocarSenhaProprietario(atual, nova);
-      dlgTroca.close();
-      await iniciarPainel((await usuarioAtual()).uid);
-    } catch { erro('troca-erro', 'Não foi possível trocar a senha. Confira a senha atual.'); }
+    if (!email.reportValidity()) return;
+    try { await recuperarSenha(email.value.trim()); }
+    catch (e) {
+      if (e.code !== 'auth/user-not-found') {
+        erro('Não foi possível solicitar o link agora. Tente novamente em instantes.');
+        return;
+      }
+    }
+    erro('Se o e-mail estiver cadastrado, o Firebase enviará um link para definir sua senha.');
   });
   dlgLogin.addEventListener('cancel', (e) => e.preventDefault());
-  dlgTroca.addEventListener('cancel', (e) => e.preventDefault());
 
   el.loading.hidden = true;
   const user = await usuarioAtual();
-  if (user && !user.isAnonymous) await liberar(user); else dlgLogin.showModal();
+  if (!user || user.isAnonymous) { abrirLogin(); return; }
+  email.value = user.email ?? '';
+  try { await liberar(user); }
+  catch { await encerrarAcesso('Não foi possível carregar seu acesso. Tente novamente.'); }
 }
 
 async function iniciar() {
