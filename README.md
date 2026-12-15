@@ -1,6 +1,6 @@
 # StockOpt
 
-Projeto de controle de estoque em Python e na web, com um [simulador local de reposição](stockopt/README.md).
+Projeto de controle de estoque em Python e na web. Experimentos locais: [reposição de estoque](stockopt/README.md) e [separação de pedidos](stockopt/EXPEDICAO.md).
 
 Sistema de gerenciamento de estoque desenvolvido em Python com foco na prática de lógica de programação, organização de código e orientação a objetos. Desde 2026, o repositório também inclui uma versão web construída sobre as mesmas regras de negócio.
 
