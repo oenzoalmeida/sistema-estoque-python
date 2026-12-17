@@ -10,8 +10,16 @@
  * - valor em estoque = quantidade × preço
  */
 
+// Mesmo limite operacional de firestore.rules.
+export const LIMITE_ESTOQUE = 1_000_000;
+const LIMITE_ROTULO = LIMITE_ESTOQUE.toLocaleString('pt-BR');
+
+function quantidadeLimitada(valor, minimo = 0) {
+  return Number.isSafeInteger(valor) && valor >= minimo && valor <= LIMITE_ESTOQUE;
+}
+
 export class QuantidadeInvalidaError extends Error {
-  constructor(msg = 'A quantidade precisa ser maior que zero.') {
+  constructor(msg = `A quantidade deve ser um número inteiro entre 1 e ${LIMITE_ROTULO}.`) {
     super(msg);
     this.name = 'QuantidadeInvalidaError';
   }
@@ -48,11 +56,11 @@ export const SITUACAO_ROTULO = {
 /** Valida os dados de um produto no cadastro/edição. Lança ValidacaoError. */
 export function validarProduto({ nome, quantidade, estoqueMinimo, preco }) {
   if (!nome || !nome.trim()) throw new ValidacaoError('Informe o nome do produto.');
-  if (!Number.isFinite(quantidade) || quantidade < 0 || !Number.isInteger(quantidade)) {
-    throw new ValidacaoError('Quantidade deve ser um número inteiro maior ou igual a zero.');
+  if (!quantidadeLimitada(quantidade)) {
+    throw new ValidacaoError(`A quantidade deve ser um número inteiro entre 0 e ${LIMITE_ROTULO}.`);
   }
-  if (!Number.isFinite(estoqueMinimo) || estoqueMinimo < 0 || !Number.isInteger(estoqueMinimo)) {
-    throw new ValidacaoError('Estoque mínimo deve ser um número inteiro maior ou igual a zero.');
+  if (!quantidadeLimitada(estoqueMinimo)) {
+    throw new ValidacaoError(`O estoque mínimo deve ser um número inteiro entre 0 e ${LIMITE_ROTULO}.`);
   }
   if (!Number.isFinite(preco) || preco < 0) {
     throw new ValidacaoError('Preço não pode ser negativo.');
@@ -61,13 +69,18 @@ export function validarProduto({ nome, quantidade, estoqueMinimo, preco }) {
 
 /** Aplica entrada ou saída sobre a quantidade atual. Puro: retorna a nova quantidade. */
 export function aplicarMovimentacao(quantidadeAtual, tipo, quantidade) {
-  if (!Number.isInteger(quantidade) || quantidade <= 0) throw new QuantidadeInvalidaError();
-  if (tipo === 'entrada') return quantidadeAtual + quantidade;
-  if (tipo === 'saida') {
-    if (quantidade > quantidadeAtual) throw new EstoqueInsuficienteError(quantidadeAtual);
-    return quantidadeAtual - quantidade;
+  if (!quantidadeLimitada(quantidade, 1)) throw new QuantidadeInvalidaError();
+  if (!Number.isSafeInteger(quantidadeAtual) || quantidadeAtual < 0) {
+    throw new ValidacaoError('O saldo registrado é inválido.');
   }
-  throw new ValidacaoError('Tipo de movimentação inválido.');
+  if (tipo !== 'entrada' && tipo !== 'saida') throw new ValidacaoError('Tipo de movimentação inválido.');
+  if (tipo === 'saida' && quantidade > quantidadeAtual) throw new EstoqueInsuficienteError(quantidadeAtual);
+
+  const saldo = tipo === 'entrada' ? quantidadeAtual + quantidade : quantidadeAtual - quantidade;
+  if (!quantidadeLimitada(saldo)) {
+    throw new ValidacaoError(`O saldo final não pode ultrapassar ${LIMITE_ROTULO} unidades.`);
+  }
+  return saldo;
 }
 
 /** Formata um texto de movimentação para o histórico. */

@@ -2,11 +2,13 @@
 // descartável, projeto "demo-*", nenhum acesso ao projeto de produção.
 // Roda via: firebase emulators:exec --only firestore --project demo-oenzoa-estoque 'node tests/firestore.rules.test.mjs'
 import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
 import {
   initializeTestEnvironment, assertSucceeds, assertFails,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, deleteDoc, updateDoc, runTransaction, serverTimestamp, collection } from 'firebase/firestore';
+import { doc, getDoc, setDoc, deleteDoc, updateDoc, runTransaction, serverTimestamp, increment, collection } from 'firebase/firestore';
 import { movimentarEmTransacao } from '../web/movement-transaction.js';
+import { LIMITE_ESTOQUE } from '../web/model.js';
 
 const rules = readFileSync('firestore.rules', 'utf8');
 const testEnv = await initializeTestEnvironment({
@@ -44,7 +46,7 @@ await assertSucceeds(updateDoc(refLegado, { descricao: 'Edição de produto lega
 await assertFails(updateDoc(refLegado, { id: 'nova-referencia-cadastral' }));
 await assertSucceeds(runTransaction(alice, (tx) => movimentarEmTransacao(
   tx, refLegado, doc(collection(alice, 'users/alice/movements')),
-  { tipo: 'entrada', quantidade: 1, motivo: 'reposição' }, () => serverTimestamp())));
+  { tipo: 'entrada', quantidade: 1, motivo: 'reposição' }, { timestamp: serverTimestamp, increment })));
 
 // auditoria v4 (item 05): variação de quantidade exige movimentação vinculada
 // na mesma transação, e movimentação órfã (sem o vínculo de volta) é negada
@@ -53,12 +55,37 @@ await assertFails(updateDoc(doc(alice, 'users/alice/products/p1'), { quantidade:
 // transação real do app (produto + movimentação juntos) continua passando
 await assertSucceeds(runTransaction(alice, (tx) => movimentarEmTransacao(
   tx, doc(alice, 'users/alice/products/p1'), doc(collection(alice, 'users/alice/movements')),
-  { tipo: 'entrada', quantidade: 2, motivo: 'reposição' }, () => serverTimestamp())));
+  { tipo: 'entrada', quantidade: 2, motivo: 'reposição' }, { timestamp: serverTimestamp, increment })));
 // movimentação criada pela transação é imutável: update e delete são negados
 await assertFails(setDoc(doc(alice, 'users/alice/movements/m1'), { produtoId: 'p1', produtoNome: 'Mouse', tipo: 'saida', quantidade: 1 }));
 await assertFails(deleteDoc(doc(alice, 'users/alice/movements/m1')));
 // provedor fora da lista (item 09): nem 'custom' nem qualquer outro futuro acessa
 await assertFails(getDoc(doc(testEnv.authenticatedContext('custom-provider', { firebase: { sign_in_provider: 'custom' } }).firestore(), 'users/alice/products/p1')));
+
+// Fluxo normal da versão web: cadastro no limite, saída, edição e reposição.
+const limiteRef = doc(alice, 'users/alice/products/no-limite');
+const movimentos = collection(alice, 'users/alice/movements');
+const saida = doc(movimentos);
+const reposicao = doc(movimentos);
+await assertSucceeds(setDoc(limiteRef, {
+  ...produtoValido, quantidade: LIMITE_ESTOQUE, estoqueMinimo: LIMITE_ESTOQUE,
+}));
+assert.equal((await getDoc(limiteRef)).data().quantidade, LIMITE_ESTOQUE);
+await assertSucceeds(runTransaction(alice, (tx) => movimentarEmTransacao(
+  tx, limiteRef, saida, { tipo: 'saida', quantidade: 1, motivo: 'venda' }, { timestamp: serverTimestamp, increment })));
+assert.equal((await getDoc(limiteRef)).data().quantidade, LIMITE_ESTOQUE - 1);
+await assertSucceeds(updateDoc(limiteRef, { descricao: 'Edição cadastral', atualizadoEm: serverTimestamp() }));
+assert.equal((await getDoc(limiteRef)).data().ultimoMovimentoId, saida.id);
+await assertSucceeds(runTransaction(alice, (tx) => movimentarEmTransacao(
+  tx, limiteRef, reposicao, { tipo: 'entrada', quantidade: 1, motivo: 'reposição' }, { timestamp: serverTimestamp, increment })));
+const estoqueReposto = (await getDoc(limiteRef)).data();
+assert.equal(estoqueReposto.quantidade, LIMITE_ESTOQUE);
+assert.equal(estoqueReposto.ultimoMovimentoId, reposicao.id);
+assert.equal((await getDoc(saida)).data().tipo, 'saida');
+assert.equal((await getDoc(reposicao)).data().tipo, 'entrada');
+await assertSucceeds(deleteDoc(limiteRef));
+assert.equal((await getDoc(saida)).exists(), true);
+assert.equal((await getDoc(reposicao)).exists(), true);
 
 // ---- ambiente do proprietário (provedor 'password') ----
 const pw = { firebase: { sign_in_provider: 'password' } };

@@ -18,3 +18,19 @@ Se qualquer etapa falhar antes da publicação, nada muda no ar. Os dados do Fir
 3. Depois do merge, rode o workflow de novo. Ele testa e publica a versão anterior.
 
 O workflow `deploy-firebase.yml` publica somente o Hosting e não altera as regras.
+
+
+## Pré-verificação do limite de estoque
+
+A versão web e estas regras limitam o saldo e o estoque mínimo a 1.000.000 de
+unidades por produto e cada movimento a 1.000.000 de unidades. O saldo e o
+histórico da movimentação são gravados no mesmo commit.
+
+Antes de aprovar uma publicação, confira se nenhum cadastro existente precisa
+de saldo ou estoque mínimo acima do limite. Publique primeiro a interface
+que envia a variação como incremento atômico. Aguarde a expiração do cache
+e peça que sessões abertas recarreguem antes de publicar as regras novas. Cadastros fora do limite
+não são alterados automaticamente, mas podem ter gravações recusadas.
+Registre a verificação e a decisão sobre eventuais exceções sem exportar
+dados de clientes para o repositório. Esta atualização não modifica a
+versão Python de terminal.
