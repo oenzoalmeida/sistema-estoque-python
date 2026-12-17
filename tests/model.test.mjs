@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   situacaoDo, validarProduto, aplicarMovimentacao, descreverMovimentacao,
   filtrar, categoriasDe, dashboard, formatarMoeda,
-  QuantidadeInvalidaError, EstoqueInsuficienteError, ValidacaoError,
+  QuantidadeInvalidaError, EstoqueInsuficienteError, ValidacaoError, LIMITE_ESTOQUE,
 } from '../web/model.js';
 
 const p = (over = {}) => ({
@@ -32,6 +32,19 @@ test('cadastro rejeita preço negativo', () => {
 });
 test('cadastro aceita preço zero e quantidade zero', () => {
   assert.doesNotThrow(() => validarProduto({ nome: 'X', quantidade: 0, estoqueMinimo: 0, preco: 0 }));
+});
+
+test('cadastro respeita os limites do saldo e do estoque mínimo', () => {
+  assert.doesNotThrow(() => validarProduto(p({ quantidade: LIMITE_ESTOQUE, estoqueMinimo: LIMITE_ESTOQUE })));
+  assert.throws(() => validarProduto(p({ quantidade: LIMITE_ESTOQUE + 1 })), ValidacaoError);
+  assert.throws(() => validarProduto(p({ estoqueMinimo: LIMITE_ESTOQUE + 1 })), ValidacaoError);
+});
+
+test('movimentação respeita o limite do saldo final', () => {
+  assert.equal(aplicarMovimentacao(LIMITE_ESTOQUE - 1, 'entrada', 1), LIMITE_ESTOQUE);
+  assert.equal(aplicarMovimentacao(LIMITE_ESTOQUE, 'saida', LIMITE_ESTOQUE), 0);
+  assert.throws(() => aplicarMovimentacao(LIMITE_ESTOQUE, 'entrada', 1), ValidacaoError);
+  assert.throws(() => aplicarMovimentacao(0, 'entrada', LIMITE_ESTOQUE + 1), QuantidadeInvalidaError);
 });
 
 // ---- entrada e saída (regras do main.py original) ----

@@ -18,13 +18,14 @@ function transaction(balance, exists = true) {
   };
 }
 const move = (tx, type = 'saida', quantity = 7) => movimentarEmTransacao(
-  tx, productRef, movementRef, { tipo: type, quantidade: quantity, motivo: ' Venda ' }, () => 'SERVER_TIME',
+  tx, productRef, movementRef, { tipo: type, quantidade: quantity, motivo: ' Venda ' },
+  { timestamp: () => 'SERVER_TIME', increment: (delta) => ({ delta }) },
 );
 
 test('usa saldo e nome lidos dentro da transação e grava saldo/histórico juntos', async () => {
   const tx = transaction(10);
   assert.equal(await move(tx), 3);
-  assert.equal(tx.writes[0].data.quantidade, 3);
+  assert.deepEqual(tx.writes[0].data.quantidade, { delta: -7 });
   assert.equal(tx.writes[0].data.ultimoMovimentoId, 'm1', 'produto aponta para a movimentação da mesma transação (regra v4)');
   assert.deepEqual(tx.writes[1].data, {
     produtoId: 'p1', produtoNome: 'Produto atual', tipo: 'saida', quantidade: 7,
@@ -42,8 +43,8 @@ test('retry após outra saída usa saldo novo e impede estoque negativo', async 
 
 test('retry válido preserva ambas as saídas em vez de sobrescrever saldo antigo', async () => {
   const tx = transaction(6); // outra transação retirou 4 de um saldo 10
-  await move(tx, 'saida', 3);
-  assert.equal(tx.writes[0].data.quantidade, 3);
+  assert.equal(await move(tx, 'saida', 3), 3);
+  assert.deepEqual(tx.writes[0].data.quantidade, { delta: -3 });
 });
 
 test('produto removido não é recriado e não gera histórico', async () => {
@@ -54,8 +55,8 @@ test('produto removido não é recriado e não gera histórico', async () => {
 
 test('entrada relê saldo e soma quantidade', async () => {
   const tx = transaction(4);
-  await move(tx, 'entrada', 2);
-  assert.equal(tx.writes[0].data.quantidade, 6);
+  assert.equal(await move(tx, 'entrada', 2), 6);
+  assert.deepEqual(tx.writes[0].data.quantidade, { delta: 2 });
 });
 
 for (const quantity of [0, -1, 1.5, NaN]) {

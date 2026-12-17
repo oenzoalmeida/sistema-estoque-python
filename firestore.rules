@@ -42,6 +42,7 @@ service cloud.firestore {
         allow read, delete: if acessoLiberado(uid);
         allow create: if acessoLiberado(uid)
           && request.resource.data.keys().hasOnly(camposProduto())
+          && !('ultimoMovimentoId' in request.resource.data)
           && validaProduto();
         // Auditoria v4 (item 05): variação de quantidade exige a movimentação
         // correspondente na mesma transação (ultimoMovimentoId aponta para ela).
@@ -70,13 +71,18 @@ service cloud.firestore {
           'preco', 'criadoEm', 'atualizadoEm', 'ultimoMovimentoId'];
     }
 
+    // Limite operacional por produto, espelhado em web/model.js.
+    function quantidadeLimitada(valor, minimo) {
+      return valor is int && valor >= minimo && valor <= 1000000;
+    }
+
     function validaProduto() {
       let d = request.resource.data;
       return d.nome is string && d.nome.size() > 0 && d.nome.size() <= 120
         && (!('descricao' in d) || (d.descricao is string && d.descricao.size() <= 500))
         && d.categoria is string && d.categoria.size() <= 60
-        && d.quantidade is int && d.quantidade >= 0
-        && d.estoqueMinimo is int && d.estoqueMinimo >= 0
+        && quantidadeLimitada(d.quantidade, 0)
+        && quantidadeLimitada(d.estoqueMinimo, 0)
         && d.preco is number && d.preco >= 0
         && (!('ultimoMovimentoId' in d) || (d.ultimoMovimentoId is string
             && d.ultimoMovimentoId.size() > 0 && d.ultimoMovimentoId.size() <= 128));
@@ -84,22 +90,21 @@ service cloud.firestore {
 
     function validaMovimento() {
       let d = request.resource.data;
-      return d.produtoId is string && d.produtoId.size() > 0
-        && d.produtoNome is string && d.produtoNome.size() > 0
+      return d.keys().hasOnly(['produtoId', 'produtoNome', 'tipo', 'quantidade', 'motivo', 'criadoEm'])
+        && d.produtoId is string && d.produtoId.size() > 0 && d.produtoId.size() <= 128
+        && d.produtoNome is string && d.produtoNome.size() > 0 && d.produtoNome.size() <= 120
         && d.tipo in ['entrada', 'saida']
-        && d.quantidade is int && d.quantidade > 0
+        && quantidadeLimitada(d.quantidade, 1)
+        && d.criadoEm == request.time
         && (!('motivo' in d) || (d.motivo is string && d.motivo.size() <= 300));
     }
 
-    // Sem variação de quantidade, nada a exigir (edição de nome, preço etc.).
-    // Com variação, exige o movimento que a cobre, criado na mesma transação:
-    // o produto aponta ultimoMovimentoId para ele e o documento existe no
-    // estado pós-transação (existsAfter/getAfter), com produtoId, tipo e
-    // quantidade coerentes com a variação. Avaliado com curto-circuito: os
-    // acessos abaixo só acontecem quando há variação.
+    // Edições cadastrais preservam o vínculo com o último movimento.
+    // Uma variação exige movimento novo e coerente no mesmo commit.
     function variacaoAcompanhada(uid, productId) {
       return resource.data.quantidade == request.resource.data.quantidade
-        || movimentoCobreVariacao(uid, productId);
+        ? !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ultimoMovimentoId'])
+        : movimentoCobreVariacao(uid, productId);
     }
 
     function movimentoCobreVariacao(uid, productId) {
@@ -108,23 +113,21 @@ service cloud.firestore {
       let mid = request.resource.data.ultimoMovimentoId;
       let movRef = /databases/$(database)/documents/users/$(uid)/movements/$(mid);
       return mid is string
+        && !exists(movRef)
         && existsAfter(movRef)
         && getAfter(movRef).data.produtoId == productId
         && getAfter(movRef).data.quantidade == math.abs(depois - antes)
         && getAfter(movRef).data.tipo == (depois > antes ? 'entrada' : 'saida');
     }
 
-    // Direção oposta: toda movimentação criada precisa ser de um produto que
-    // existe e terminar a transação apontando de volta para ela. A coerência
-    // de quantidade/tipo já é garantida pelo lado do produto
-    // (movimentoCobreVariacao): conferir a aritmética aqui também leria o
-    // estado mais recente do produto em commit concorrente e transformaria
-    // retentativa legítima de transação em permission-denied (validado no
-    // emulador com 10 escritores simultâneos).
+    // Direção oposta: um produto existente precisa mudar o vínculo neste commit.
+    // Somente a regra do produto calcula o saldo, para não duplicar a
+    // comparação de quantidade durante retentativas de transações concorrentes.
     function movimentoLigadoAoProduto(uid, movementId) {
       let d = request.resource.data;
       let prodRef = /databases/$(database)/documents/users/$(uid)/products/$(d.produtoId);
       return exists(prodRef)
+        && get(prodRef).data.get('ultimoMovimentoId', '') != movementId
         && getAfter(prodRef).data.ultimoMovimentoId == movementId;
     }
   }

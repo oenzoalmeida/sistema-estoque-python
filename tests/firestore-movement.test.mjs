@@ -16,8 +16,11 @@ async function importarAdaptadorFake() {
     export const collection = (...args) => ({ path: args.slice(1) });
     export const doc = (...args) => ({ id: args.length === 1 ? 'movement-id' : args.at(-1) });
     export const serverTimestamp = () => 'SERVER_TIME';
-    export const addDoc = () => {}, setDoc = () => {}, deleteDoc = () => {};
-    export const getDocs = () => {}, getDoc = () => {}, updateDoc = () => {}, query = (ref) => ref, orderBy = () => {};
+    export const increment = (delta) => ({ delta });
+    export const addDoc = () => {}, deleteDoc = () => {};
+    export const setDoc = () => { throw new Error('editar não pode recriar um produto removido'); };
+    export const getDocs = () => {}, getDoc = () => {}, query = (ref) => ref, orderBy = () => {};
+    export const updateDoc = (ref, fields) => ({ ref, fields });
     export const onSnapshot = (ref, next) => {
       next({ docs: [{ id: ref.path.at(-1) + '-real', data: () => ({ id: 'id-interno-antigo', nome: 'Mouse' }) }] });
       return () => {};
@@ -32,7 +35,7 @@ async function importarAdaptadorFake() {
       await callback(attempt(10)); // tentativa descartada pelo SDK por conflito
       writes.length = 0;
       await callback(attempt(6)); // outra retirada já consumiu quatro unidades
-      return writes;
+      return writes.map(d => ({ ...d, quantidade: 6 + d.quantidade.delta }));
     }
   `);
   const code = source
@@ -65,4 +68,12 @@ test('ID da referência prevalece nos snapshots de produtos e movimentações', 
   assert.deepEqual(recebidos.produtos, [{ id: 'products-real', nome: 'Mouse' }]);
   assert.deepEqual(recebidos.movimentos, [{ id: 'movements-real', nome: 'Mouse' }]);
   cancelar();
+});
+
+test('edição cadastral usa atualização que requer que o produto ainda exista', async () => {
+  const { atualizarProduto } = await importarAdaptadorFake();
+  assert.deepEqual(await atualizarProduto('fake-user', 'p1', { descricao: 'Descrição atualizada' }), {
+    ref: { id: 'p1' },
+    fields: { descricao: 'Descrição atualizada', atualizadoEm: 'SERVER_TIME' },
+  });
 });

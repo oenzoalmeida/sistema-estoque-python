@@ -11,7 +11,7 @@ const HOST = process.env.FIRESTORE_EMULATOR_HOST;
 
 test('escritas concorrentes no mesmo produto serializam sem perder movimentações', { skip: !HOST }, async (t) => {
   const { initializeTestEnvironment } = await import('@firebase/rules-unit-testing');
-  const { collection, doc, getDocs, deleteDoc, runTransaction, serverTimestamp } = await import('firebase/firestore');
+  const { collection, doc, getDocs, deleteDoc, runTransaction, serverTimestamp, increment } = await import('firebase/firestore');
   const { movimentarEmTransacao } = await import('../web/movement-transaction.js');
 
   const [host, port] = HOST.split(':');
@@ -34,7 +34,7 @@ test('escritas concorrentes no mesmo produto serializam sem perder movimentaçõ
   const N = 10;
   await Promise.all(Array.from({ length: N }, (_, i) => runTransaction(db, (tx) =>
     movimentarEmTransacao(tx, produtoRef, doc(collection(db, 'users', uid, 'movements')),
-      { tipo: 'saida', quantidade: 2, motivo: `saida ${i}` }, () => serverTimestamp()))));
+      { tipo: 'saida', quantidade: 2, motivo: `saida ${i}` }, { timestamp: serverTimestamp, increment }))));
 
   let final;
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
@@ -64,7 +64,7 @@ test('escritas concorrentes no mesmo produto serializam sem perder movimentaçõ
     };
     return movimentarEmTransacao(guarded, deletingRef,
       doc(collection(db, 'users', uid, 'movements')),
-      { tipo: 'saida', quantidade: 1, motivo: 'delete concorrente' }, () => serverTimestamp());
+      { tipo: 'saida', quantidade: 1, motivo: 'delete concorrente' }, { timestamp: serverTimestamp, increment });
   }), (error) => error.message.includes('Produto não encontrado') ||
     error.code === 'permission-denied' || error.code === 'not-found');
   let exists;

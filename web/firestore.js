@@ -24,8 +24,8 @@ import {
   sendPasswordResetEmail, onAuthStateChanged,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
-  getFirestore, collection, doc, addDoc, setDoc, deleteDoc,
-  getDocs, getDoc, updateDoc, onSnapshot, query, orderBy, serverTimestamp, runTransaction,
+  getFirestore, collection, doc, addDoc, deleteDoc,
+  getDocs, getDoc, updateDoc, onSnapshot, query, orderBy, serverTimestamp, increment, runTransaction,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import {
   initializeAppCheck, ReCaptchaEnterpriseProvider,
@@ -97,7 +97,7 @@ export async function criarProduto(uid, dados) {
 }
 
 export async function atualizarProduto(uid, id, dados) {
-  return setDoc(doc(db, 'users', uid, 'products', id), { ...dados, atualizadoEm: serverTimestamp() }, { merge: true });
+  return updateDoc(doc(db, 'users', uid, 'products', id), { ...dados, atualizadoEm: serverTimestamp() });
 }
 
 /** Lê o saldo no servidor e grava produto/histórico atomicamente, com retry do SDK. */
@@ -106,7 +106,7 @@ export async function registrarMovimentacao(uid, produto, tipo, quantidade, moti
   // Gerar a referência fora do callback evita IDs diferentes em cada retry.
   const movimentoRef = doc(movimentosRef(uid));
   return runTransaction(db, (transaction) => movimentarEmTransacao(
-    transaction, produtoRef, movimentoRef, { tipo, quantidade, motivo }, serverTimestamp,
+    transaction, produtoRef, movimentoRef, { tipo, quantidade, motivo }, { timestamp: serverTimestamp, increment },
   ));
 }
 
