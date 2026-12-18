@@ -49,7 +49,7 @@ jobs:
           echo "Diferença entre o que está no ar e o repositório:"
           diff -u rollback/firestore.rules.ativa firestore.rules || true
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: regras-ativas-antes-da-publicacao
           path: rollback/firestore.rules.ativa
